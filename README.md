@@ -4,7 +4,7 @@ Watch Bubble Sort, Insertion Sort, Merge Sort and Quick Sort race on the same 60
 One HTML file, plain JavaScript, no libraries.
 
 ## Run it
-Download `index.html` and open it in your browser. That's it.
+Download `sorting-visualizer.html` and open it in your browser. That's it.
 
 ## How to read the bars
 - Blue: a number (taller bar = bigger number)
