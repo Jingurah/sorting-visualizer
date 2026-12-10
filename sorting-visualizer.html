@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorting Visualizer</title>
+<style>
+  body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 16px;
+  }
+  h1 { font-size: 20px; margin: 0 16px 0 0; }
+  button {
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button:hover { background: #334155; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  #race { border-color: #facc15; }
+  label { font-size: 14px; color: #94a3b8; }
+
+  #arena {
+    display: flex;
+    gap: 16px;
+    padding: 0 16px 16px;
+    height: calc(100vh - 90px);
+  }
+  .panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: #111827;
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .panel h2 { font-size: 16px; margin: 0 0 4px; }
+  .stats { font-size: 13px; color: #94a3b8; margin-bottom: 8px; }
+  .bars { flex: 1; display: flex; align-items: flex-end; gap: 2px; }
+
+  .bar { flex: 1; background: #38bdf8; }
+  .bar.compare { background: #facc15; }  /* yellow: being compared */
+  .bar.write   { background: #f87171; }  /* red: being moved */
+  .bar.done    { background: #4ade80; }  /* green: sorted */
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Sorting Visualizer</h1>
+  <button id="new">New array</button>
+  <button data-algo="bubble">Bubble</button>
+  <button data-algo="insertion">Insertion</button>
+  <button data-algo="merge">Merge</button>
+  <button data-algo="quick">Quick</button>
+  <button id="race">Race all 4</button>
+  <label>Speed <input id="speed" type="range" min="1" max="100" value="60"></label>
+</header>
+
+<div id="arena"></div>
+
+<script>
+// ---------- 1. Setup ----------
+const SIZE = 60;                 // number of bars
+const arena = document.getElementById("arena");
+let baseArray = [];              // every panel sorts a copy of this
+let running = false;
+
+function randomArray() {
+  baseArray = Array.from({ length: SIZE }, () => Math.floor(Math.random() * 95) + 5);
+}
+
+// Pause between steps; the speed slider controls how long
+function delay() {
+  const speed = Number(document.getElementById("speed").value);
+  return new Promise(resolve => setTimeout(resolve, 101 - speed));
+}
+
+// ---------- 2. Drawing ----------
+function createPanel(name) {
+  const el = document.createElement("div");
+  el.className = "panel";
+  el.innerHTML = `<h2>${name}</h2>
+    <div class="stats">Comparisons: 0 · Writes: 0</div>
+    <div class="bars"></div>`;
+  arena.appendChild(el);
+
+  const panel = {
+    values: [...baseArray],
+    bars: [],
+    comparisons: 0,
+    writes: 0,
+    stats: el.querySelector(".stats")
+  };
+
+  const barsBox = el.querySelector(".bars");
+  for (const value of panel.values) {
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    bar.style.height = value + "%";
+    barsBox.appendChild(bar);
+    panel.bars.push(bar);
+  }
+  return panel;
+}
+
+function updateStats(p) {
+  p.stats.textContent = `Comparisons: ${p.comparisons} · Writes: ${p.writes}`;
+}
+
+// ---------- 3. The two basic moves every sort uses ----------
+// Highlights bars i and j, returns true if a > b
+async function compare(p, i, j, a = p.values[i], b = p.values[j]) {
+  p.comparisons++;
+  updateStats(p);
+  p.bars[i].classList.add("compare");
+  p.bars[j].classList.add("compare");
+  await delay();
+  p.bars[i].classList.remove("compare");
+  p.bars[j].classList.remove("compare");
+  return a > b;
+}
+
+// Puts a value at position i and redraws that bar
+async function write(p, i, value) {
+  p.values[i] = value;
+  p.writes++;
+  updateStats(p);
+  p.bars[i].style.height = value + "%";
+  p.bars[i].classList.add("write");
+  await delay();
+  p.bars[i].classList.remove("write");
+}
+
+async function swap(p, i, j) {
+  const a = p.values[i];
+  const b = p.values[j];
+  await write(p, i, b);
+  await write(p, j, a);
+}
+
+// ---------- 4. The algorithms ----------
+async function bubbleSort(p) {
+  for (let end = p.values.length - 1; end > 0; end--) {
+    let swapped = false;
+    for (let i = 0; i < end; i++) {
+      if (await compare(p, i, i + 1)) {
+        await swap(p, i, i + 1);
+        swapped = true;
+      }
+    }
+    if (!swapped) break;         // nothing moved: already sorted
+  }
+}
+
+async function insertionSort(p) {
+  for (let i = 1; i < p.values.length; i++) {
+    const key = p.values[i];
+    let j = i - 1;
+    while (j >= 0 && await compare(p, j, j + 1, p.values[j], key)) {
+      await write(p, j + 1, p.values[j]);   // shift bigger value right
+      j--;
+    }
+    await write(p, j + 1, key);
+  }
+}
+
+async function mergeSort(p, lo = 0, hi = p.values.length - 1) {
+  if (lo >= hi) return;
+  const mid = Math.floor((lo + hi) / 2);
+  await mergeSort(p, lo, mid);
+  await mergeSort(p, mid + 1, hi);
+
+  const left = p.values.slice(lo, mid + 1);
+  const right = p.values.slice(mid + 1, hi + 1);
+  let i = 0, j = 0, k = lo;
+  while (i < left.length && j < right.length) {
+    if (await compare(p, lo + i, mid + 1 + j, left[i], right[j])) {
+      await write(p, k++, right[j++]);
+    } else {
+      await write(p, k++, left[i++]);
+    }
+  }
+  while (i < left.length)  await write(p, k++, left[i++]);
+  while (j < right.length) await write(p, k++, right[j++]);
+}
+
+async function quickSort(p, lo = 0, hi = p.values.length - 1) {
+  if (lo >= hi) return;
+  let pivot = lo;                          // pivot value sits at hi
+  for (let i = lo; i < hi; i++) {
+    if (await compare(p, hi, i)) {         // value at i is smaller than pivot
+      if (i !== pivot) await swap(p, i, pivot);
+      pivot++;
+    }
+  }
+  await swap(p, pivot, hi);
+  await quickSort(p, lo, pivot - 1);
+  await quickSort(p, pivot + 1, hi);
+}
+
+// ---------- 5. Running ----------
+const ALGORITHMS = {
+  bubble:    ["Bubble Sort", bubbleSort],
+  insertion: ["Insertion Sort", insertionSort],
+  merge:     ["Merge Sort", mergeSort],
+  quick:     ["Quick Sort", quickSort]
+};
+
+async function finish(p) {
+  for (const bar of p.bars) {
+    bar.classList.add("done");
+    await new Promise(resolve => setTimeout(resolve, 8));
+  }
+}
+
+function setButtons(disabled) {
+  document.querySelectorAll("button").forEach(b => b.disabled = disabled);
+}
+
+async function run(keys) {
+  if (running) return;
+  running = true;
+  setButtons(true);
+  arena.innerHTML = "";
+
+  const jobs = keys.map(key => {
+    const [name, sortFn] = ALGORITHMS[key];
+    const panel = createPanel(name);
+    return sortFn(panel).then(() => finish(panel));
+  });
+  await Promise.all(jobs);          // every panel sorts at the same time
+
+  running = false;
+  setButtons(false);
+}
+
+function showNewArray() {
+  randomArray();
+  arena.innerHTML = "";
+  createPanel("Pick a sort");
+}
+
+// ---------- 6. Buttons ----------
+document.getElementById("new").onclick = showNewArray;
+document.getElementById("race").onclick = () => run(Object.keys(ALGORITHMS));
+document.querySelectorAll("[data-algo]").forEach(btn => {
+  btn.onclick = () => run([btn.dataset.algo]);
+});
+
+showNewArray();
+</script>
+</body>
+</html>
